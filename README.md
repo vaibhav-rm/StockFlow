@@ -106,7 +106,7 @@ erDiagram
         BIGINT to_warehouse_id FK
         DATE transfer_date
         DECIMAL quantity
-        ENUM status
+        VARCHAR status
     }
 ```
 
@@ -131,7 +131,120 @@ Transaction updates/deletes reverse the original effect and apply the new effect
 - Node.js 18+ and npm
 - MySQL 8+
 
-## Database Setup
+## Windows Install Guide (PowerShell)
+
+### 1. Install required software
+
+Install these and make sure they are available in a new PowerShell window:
+
+- **Java 17 JDK** (Temurin/Microsoft/OpenJDK). Verify: `java -version`
+- **Maven 3.9+**. Verify: `mvn -version`
+- **Node.js 18+ (LTS recommended)**. Verify: `node -v` and `npm -v`
+- **MySQL 8+** (MySQL Installer / Community Server). Verify: `mysql --version`
+
+Optional (winget):
+
+```powershell
+winget install EclipseAdoptium.Temurin.17.JDK
+winget install Apache.Maven
+winget install OpenJS.NodeJS.LTS
+winget install Oracle.MySQL
+```
+
+> If a command is not found after install, close and reopen PowerShell, or add the tool's `bin` folder to your PATH.
+
+### 2. Clone/open the project
+
+```powershell
+git clone https://github.com/vaibhav-rm/StockFlow.git
+cd StockFlow
+```
+
+If you already have the folder, open PowerShell in the project root.
+
+### 3. Set up MySQL database
+
+Start the MySQL service (MySQL Installer usually installs it as a Windows service). Then run the schema and sample data.
+
+**Command Prompt (cmd):**
+
+```cmd
+mysql -u root -p < database\schema.sql
+mysql -u root -p < database\sample-data.sql
+```
+
+**PowerShell:**
+
+```powershell
+Get-Content .\database\schema.sql -Raw | mysql -u root -p
+Get-Content .\database\sample-data.sql -Raw | mysql -u root -p
+```
+
+This creates/uses `warehouse_db` and loads demo data.
+
+> `schema.sql` drops and recreates application tables. Run it only on a fresh/dev database.
+
+### 4. Configure backend environment variables
+
+In the same PowerShell session where you will run the backend:
+
+```powershell
+$env:DB_URL = "jdbc:mysql://localhost:3306/warehouse_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+$env:DB_USERNAME = "root"          # or your MySQL user
+$env:DB_PASSWORD = "your_password" # your MySQL password
+$env:SERVER_PORT = "8080"
+```
+
+Use the MySQL user/password that has access to `warehouse_db`. If your MySQL runs on a different port, update `DB_URL` (for example `3307`).
+
+### 5. Run the backend
+
+```powershell
+cd backend
+mvn spring-boot:run
+```
+
+Or build and run the jar:
+
+```powershell
+cd backend
+mvn clean package -DskipTests
+java -jar target/warehouse-inventory-backend-1.0.0.jar
+```
+
+Backend API: `http://localhost:8080/api`
+
+Quick check:
+
+```powershell
+Invoke-RestMethod http://localhost:8080/api/dashboard/summary
+```
+
+### 6. Run the frontend
+
+Open a **new** PowerShell window:
+
+```powershell
+cd <path-to-project>\frontend
+npm install
+npm start
+```
+
+Frontend: `http://localhost:4200`
+
+The frontend calls `http://localhost:8080/api` by default (`frontend/src/app/core/api.config.ts`). Keep the backend running while using the UI.
+
+### 7. Common Windows issues
+
+- **`mysql` not recognized:** add MySQL `bin` (usually `C:\Program Files\MySQL\MySQL Server 8.x\bin`) to PATH.
+- **Port 8080 in use:** set `$env:SERVER_PORT="8081"` before starting backend and update `frontend/src/app/core/api.config.ts`.
+- **Port 4200 in use:** run `npm start -- --port 4300`.
+- **DB connection error:** verify MySQL service is running, credentials are correct, and `DB_URL` port/database match.
+- **CORS/browser API error:** ensure backend is running on `http://localhost:8080` and frontend on `http://localhost:4200`.
+
+## Linux/macOS Setup
+
+### Database Setup
 
 1. Create a MySQL user/database (or use your local MySQL root for setup).
 2. Run schema and sample data:
@@ -149,10 +262,10 @@ Default backend datasource config (can be overridden by env vars):
 |---|---|---|
 | `DB_URL` | `jdbc:mysql://localhost:3306/warehouse_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC` | JDBC URL |
 | `DB_USERNAME` | `warehouse` | MySQL username |
-| `DB_PASSWORD` | `warehouse123` | MySQL password (change for your environment; do not commit real secrets) |
+| `DB_PASSWORD` | `warehouse123` | Local dev default; change/override for your environment |
 | `SERVER_PORT` | `8080` | Spring Boot port |
 
-## Backend Setup
+### Backend Setup
 
 ```bash
 cd backend
@@ -172,7 +285,7 @@ java -jar target/warehouse-inventory-backend-1.0.0.jar
 
 API base URL: `http://localhost:8080/api`
 
-## Frontend Setup
+### Frontend Setup
 
 ```bash
 cd frontend
