@@ -1,0 +1,236 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Master data</span>
+      <h2>Warehouse network</h2>
+      <p>Manage the physical storage locations where stock is received, issued and transferred.</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" (click)="openCreate()">
+        <app-icon name="plus" [size]="17" />
+        Add warehouse
+      </button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search by code, name, city or contact..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
+          All <span class="tab-count">{{ warehouses().length }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
+          Active <span class="tab-count">{{ activeCount() }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'inactive'" (click)="statusFilter.set('inactive')">
+          Inactive <span class="tab-count">{{ inactiveCount() }}</span>
+        </button>
+      </div>
+      <div class="toolbar-right">
+        <span class="chip">{{ filteredWarehouses().length }} shown</span>
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Loading warehouses..." />
+      } @else if (filteredWarehouses().length === 0) {
+        <app-empty-state
+          icon="warehouse"
+          title="No warehouses found"
+          message="Adjust your search or add a new warehouse to the network."
+          actionLabel="Add warehouse"
+          (action)="openCreate()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Warehouse</th>
+                <th>City</th>
+                <th>Contact person</th>
+                <th>Address</th>
+                <th>Status</th>
+                <th class="table-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (warehouse of filteredWarehouses(); track warehouse.warehouseId) {
+                <tr>
+                  <td>
+                    <div class="cell-main">{{ warehouse.warehouseName }}</div>
+                    <div class="cell-sub"><span class="code-pill">{{ warehouse.warehouseCode }}</span></div>
+                  </td>
+                  <td>{{ warehouse.city || '—' }}</td>
+                  <td>{{ warehouse.contactPerson || '—' }}</td>
+                  <td>{{ warehouse.address || '—' }}</td>
+                  <td><app-status-badge [label]="warehouse.active ? 'ACTIVE' : 'INACTIVE'" /></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="icon-btn" title="View details" (click)="openDetail(warehouse)">
+                        <app-icon name="eye" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn" title="Edit warehouse" (click)="openEdit(warehouse)">
+                        <app-icon name="edit" [size]="16" />
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [class.success]="!warehouse.active"
+                        [class.warning]="warehouse.active"
+                        [title]="warehouse.active ? 'Deactivate warehouse' : 'Activate warehouse'"
+                        (click)="toggleActive(warehouse)"
+                      >
+                        <app-icon [name]="warehouse.active ? 'close' : 'check'" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn danger" title="Delete warehouse" (click)="remove(warehouse)">
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<app-modal
+  [open]="formOpen()"
+  [title]="editing() ? 'Edit warehouse' : 'New warehouse'"
+  subtitle="Warehouses hold stock balances for every item they receive."
+  (closed)="closeForm()"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+    <label class="field">
+      <span>Warehouse code *</span>
+      <input class="input" formControlName="warehouseCode" placeholder="WH-MAIN" [class.invalid]="!!err('warehouseCode')" />
+      @if (err('warehouseCode'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>City</span>
+      <input class="input" formControlName="city" placeholder="Pune" [class.invalid]="!!err('city')" />
+      @if (err('city'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field field-full">
+      <span>Warehouse name *</span>
+      <input
+        class="input"
+        formControlName="warehouseName"
+        placeholder="Main Distribution Center"
+        [class.invalid]="!!err('warehouseName')"
+      />
+      @if (err('warehouseName'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Contact person</span>
+      <input class="input" formControlName="contactPerson" placeholder="R. Sharma" [class.invalid]="!!err('contactPerson')" />
+      @if (err('contactPerson'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Address</span>
+      <input class="input" formControlName="address" placeholder="12 Dock Road" [class.invalid]="!!err('address')" />
+      @if (err('address'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <div class="field field-full">
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Active warehouse</strong>
+          <span>Inactive warehouses are hidden from new stock movements.</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" formControlName="active" />
+          <span></span>
+        </label>
+      </div>
+    </div>
+  </form>
+
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="closeForm()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        Saving...
+      } @else {
+        {{ editing() ? 'Save changes' : 'Create warehouse' }}
+      }
+    </button>
+  </div>
+</app-modal>
+
+<app-modal
+  [open]="detailOpen()"
+  title="Warehouse details"
+  [subtitle]="selected()?.warehouseCode ?? ''"
+  (closed)="detailOpen.set(false)"
+>
+  @if (selected(); as warehouse) {
+    <dl class="detail-grid">
+      <div class="detail-item span-2">
+        <dt>Warehouse name</dt>
+        <dd>{{ warehouse.warehouseName }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Warehouse code</dt>
+        <dd><span class="code-pill">{{ warehouse.warehouseCode }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>City</dt>
+        <dd>{{ warehouse.city || '—' }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Contact person</dt>
+        <dd>{{ warehouse.contactPerson || '—' }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Status</dt>
+        <dd><app-status-badge [label]="warehouse.active ? 'ACTIVE' : 'INACTIVE'" /></dd>
+      </div>
+      <div class="detail-item span-2">
+        <dt>Address</dt>
+        <dd>{{ warehouse.address || '—' }}</dd>
+      </div>
+    </dl>
+  }
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="detailOpen.set(false)">Close</button>
+    @if (selected(); as warehouse) {
+      <button type="button" class="btn btn-primary" (click)="detailOpen.set(false); openEdit(warehouse)">
+        <app-icon name="edit" [size]="16" />
+        Edit warehouse
+      </button>
+    }
+  </div>
+</app-modal>

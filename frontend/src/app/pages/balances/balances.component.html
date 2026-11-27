@@ -1,0 +1,131 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Inventory control</span>
+      <h2>Stock on hand</h2>
+      <p>Live balances derived from the movement ledger — receipts, issues and completed transfers. Balances cannot be edited directly.</p>
+    </div>
+    <div class="page-head-actions">
+      <a class="btn btn-secondary" routerLink="/receipts" [queryParams]="{ new: 1 }">
+        <app-icon name="receipt" [size]="17" />
+        Receive stock
+      </a>
+      <a class="btn btn-primary" routerLink="/transfers" [queryParams]="{ new: 1 }">
+        <app-icon name="transfer" [size]="17" />
+        Transfer stock
+      </a>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <app-stat-card label="Total on hand" [value]="(totalQuantity() | number: '1.0-2')" icon="layers" tone="primary" hint="Filtered" sub="Across visible balances" />
+    <app-stat-card label="Items in stock" [value]="distinctItems()" icon="box" tone="info" hint="Distinct" sub="Unique items in view" />
+    <app-stat-card
+      label="Low stock lines"
+      [value]="lowStockLines()"
+      icon="alert"
+      [tone]="lowStockLines() > 0 ? 'warning' : 'success'"
+      hint="Reorder"
+      sub="Item + warehouse pairs"
+    />
+    <app-stat-card label="Warehouses" [value]="warehouseCount()" icon="warehouse" tone="success" hint="Locations" sub="Warehouses in view" />
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search item, category or warehouse..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <select class="select warehouse-select" [value]="warehouseId() ?? ''" (change)="setWarehouse($any($event.target).value)">
+        <option value="">All warehouses</option>
+        @for (warehouse of warehouses(); track warehouse.warehouseId) {
+          <option [value]="warehouse.warehouseId">{{ warehouse.warehouseName }}</option>
+        }
+      </select>
+      <button type="button" class="tab low-toggle" [class.active]="lowOnly()" (click)="lowOnly.set(!lowOnly())">
+        <app-icon name="alert" [size]="14" />
+        Low stock only
+      </button>
+      <div class="toolbar-right">
+        <span class="chip">{{ filteredBalances().length }} lines</span>
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Calculating balances..." />
+      } @else if (filteredBalances().length === 0) {
+        <app-empty-state
+          icon="layers"
+          title="No stock balances found"
+          message="Record receipts to build stock-on-hand for your items and warehouses."
+          actionLabel="Receive stock"
+          (action)="goToReceipts()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Warehouse</th>
+                <th class="num">On hand</th>
+                <th class="num">Reorder level</th>
+                <th>Stock level</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (balance of filteredBalances(); track balance.itemId + '-' + balance.warehouseId) {
+                <tr [class.row-warning]="balance.lowStock">
+                  <td>
+                    <div class="cell-main">{{ balance.itemName }}</div>
+                    <div class="cell-sub">{{ balance.itemCode }}</div>
+                  </td>
+                  <td>{{ balance.category }}</td>
+                  <td>
+                    <div class="cell-main">{{ balance.warehouseName }}</div>
+                    <div class="cell-sub">{{ balance.warehouseCode }}</div>
+                  </td>
+                  <td class="num">
+                    <span class="qty">{{ balance.quantity | number: '1.0-2' }}</span>
+                    <span class="qty-unit">{{ balance.unit }}</span>
+                  </td>
+                  <td class="num"><span class="qty">{{ balance.reorderLevel | number: '1.0-2' }}</span></td>
+                  <td>
+                    <div class="level-cell">
+                      <div class="progress" [class.warning]="balance.lowStock">
+                        <span [style.width.%]="levelPercent(balance.quantity, balance.reorderLevel)"></span>
+                      </div>
+                      <span class="level-value">{{ levelPercent(balance.quantity, balance.reorderLevel) | number: '1.0-0' }}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    @if (balance.lowStock) {
+                      <app-status-badge label="LOW" />
+                    } @else if (balance.quantity <= 0) {
+                      <app-status-badge label="NO_STOCK" />
+                    } @else {
+                      <app-status-badge label="HEALTHY" />
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>

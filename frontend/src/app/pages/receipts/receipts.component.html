@@ -1,0 +1,245 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Stock movements</span>
+      <h2>Goods receipts</h2>
+      <p>Record incoming stock from suppliers and purchase references. Every saved receipt increases stock-on-hand.</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" (click)="openCreate()">
+        <app-icon name="plus" [size]="17" />
+        New receipt
+      </button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search receipt, item, warehouse or reference..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <div class="toolbar-right">
+        <span class="chip"><app-icon name="receipt" [size]="13" />{{ filteredReceipts().length }} receipt{{ filteredReceipts().length === 1 ? '' : 's' }}</span>
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Loading receipts..." />
+      } @else if (filteredReceipts().length === 0) {
+        <app-empty-state
+          icon="receipt"
+          title="No receipts found"
+          message="Receive stock to start tracking inventory inflows for your warehouses."
+          actionLabel="New receipt"
+          (action)="openCreate()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Receipt</th>
+                <th>Item</th>
+                <th>Warehouse</th>
+                <th>Date</th>
+                <th class="num">Quantity</th>
+                <th>Reference</th>
+                <th class="table-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (receipt of filteredReceipts(); track receipt.receiptId) {
+                <tr>
+                  <td><span class="cell-mono">{{ receipt.receiptNumber }}</span></td>
+                  <td>
+                    <div class="cell-main">{{ receipt.itemName }}</div>
+                    <div class="cell-sub">{{ receipt.itemCode }}</div>
+                  </td>
+                  <td>{{ receipt.warehouseName }}</td>
+                  <td>{{ receipt.receiptDate | date: 'dd MMM yyyy' }}</td>
+                  <td class="num">
+                    <span class="qty">+{{ receipt.quantity | number: '1.0-2' }}</span>
+                    <span class="qty-unit">{{ receipt.unit }}</span>
+                  </td>
+                  <td>{{ receipt.referenceNumber || '—' }}</td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="icon-btn" title="View receipt" (click)="openDetail(receipt)">
+                        <app-icon name="eye" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn" title="Edit receipt" (click)="openEdit(receipt)">
+                        <app-icon name="edit" [size]="16" />
+                      </button>
+                      <button type="button" class="icon-btn danger" title="Delete receipt" (click)="remove(receipt)">
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<app-modal
+  [open]="formOpen()"
+  [title]="editing() ? 'Edit receipt' : 'New stock receipt'"
+  subtitle="A receipt adds quantity to one item in one warehouse."
+  (closed)="closeForm()"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+    <label class="field">
+      <span>Receipt number *</span>
+      <input class="input" formControlName="receiptNumber" placeholder="RCV-20261127-1001" [class.invalid]="!!err('receiptNumber')" />
+      @if (err('receiptNumber'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Receipt date *</span>
+      <input class="input" type="date" [max]="today" formControlName="receiptDate" [class.invalid]="!!err('receiptDate')" />
+      @if (err('receiptDate'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Item *</span>
+      <select class="select" formControlName="itemId" [class.invalid]="!!err('itemId')">
+        <option [ngValue]="0">Select item</option>
+        @for (item of items(); track item.itemId) {
+          <option [ngValue]="item.itemId">{{ item.itemName }} ({{ item.itemCode }}){{ item.active ? '' : ' · inactive' }}</option>
+        }
+      </select>
+      @if (err('itemId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Warehouse *</span>
+      <select class="select" formControlName="warehouseId" [class.invalid]="!!err('warehouseId')">
+        <option [ngValue]="0">Select warehouse</option>
+        @for (warehouse of warehouses(); track warehouse.warehouseId) {
+          <option [ngValue]="warehouse.warehouseId">
+            {{ warehouse.warehouseName }} ({{ warehouse.warehouseCode }}){{ warehouse.active ? '' : ' · inactive' }}
+          </option>
+        }
+      </select>
+      @if (err('warehouseId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Quantity *</span>
+      <input class="input" type="number" min="0.01" step="0.01" formControlName="quantity" [class.invalid]="!!err('quantity')" />
+      @if (err('quantity'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Reference number</span>
+      <input class="input" formControlName="referenceNumber" placeholder="PO-7781" [class.invalid]="!!err('referenceNumber')" />
+      @if (err('referenceNumber'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field field-full">
+      <span>Remarks</span>
+      <textarea class="textarea" formControlName="remarks" placeholder="Optional notes about this receipt" [class.invalid]="!!err('remarks')"></textarea>
+      @if (err('remarks'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <div class="field field-full">
+      <div class="alert alert-info">
+        <app-icon name="info" [size]="16" />
+        <span>
+          This will add <strong>{{ form.controls.quantity.value | number: '1.0-2' }} {{ unitFor(form.controls.itemId.value) }}</strong>
+          of <strong>{{ itemLabel(form.controls.itemId.value) }}</strong> to
+          <strong>{{ warehouseLabel(form.controls.warehouseId.value) }}</strong>.
+        </span>
+      </div>
+    </div>
+  </form>
+
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="closeForm()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        Saving...
+      } @else {
+        {{ editing() ? 'Save changes' : 'Receive stock' }}
+      }
+    </button>
+  </div>
+</app-modal>
+
+<app-modal
+  [open]="detailOpen()"
+  title="Receipt details"
+  [subtitle]="selected()?.receiptNumber ?? ''"
+  (closed)="detailOpen.set(false)"
+>
+  @if (selected(); as receipt) {
+    <dl class="detail-grid">
+      <div class="detail-item">
+        <dt>Receipt number</dt>
+        <dd><span class="code-pill">{{ receipt.receiptNumber }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Receipt date</dt>
+        <dd>{{ receipt.receiptDate | date: 'dd MMM yyyy' }}</dd>
+      </div>
+      <div class="detail-item span-2">
+        <dt>Item</dt>
+        <dd>{{ receipt.itemName }} <span class="muted">({{ receipt.itemCode }})</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Warehouse</dt>
+        <dd>{{ receipt.warehouseName }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Quantity added</dt>
+        <dd class="text-success">+{{ receipt.quantity | number: '1.0-2' }} {{ receipt.unit }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Reference</dt>
+        <dd>{{ receipt.referenceNumber || '—' }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Remarks</dt>
+        <dd>{{ receipt.remarks || '—' }}</dd>
+      </div>
+    </dl>
+  }
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="detailOpen.set(false)">Close</button>
+    @if (selected(); as receipt) {
+      <button type="button" class="btn btn-primary" (click)="detailOpen.set(false); openEdit(receipt)">
+        <app-icon name="edit" [size]="16" />
+        Edit receipt
+      </button>
+    }
+  </div>
+</app-modal>

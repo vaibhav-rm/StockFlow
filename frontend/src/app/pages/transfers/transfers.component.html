@@ -1,0 +1,320 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Stock movements</span>
+      <h2>Inter-warehouse transfers</h2>
+      <p>Move stock between warehouses. Balances change only when a transfer is marked as completed.</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" (click)="openCreate()">
+        <app-icon name="plus" [size]="17" />
+        New transfer
+      </button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search transfer, item or warehouse..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab" [class.active]="statusFilter() === 'ALL'" (click)="statusFilter.set('ALL')">
+          All <span class="tab-count">{{ transfers().length }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'PENDING'" (click)="statusFilter.set('PENDING')">
+          Pending <span class="tab-count">{{ pendingCount() }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'COMPLETED'" (click)="statusFilter.set('COMPLETED')">
+          Completed <span class="tab-count">{{ completedCount() }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'CANCELLED'" (click)="statusFilter.set('CANCELLED')">
+          Cancelled <span class="tab-count">{{ cancelledCount() }}</span>
+        </button>
+      </div>
+      <div class="toolbar-right">
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Loading transfers..." />
+      } @else if (filteredTransfers().length === 0) {
+        <app-empty-state
+          icon="transfer"
+          title="No transfers found"
+          message="Create a transfer to move stock between your warehouses."
+          actionLabel="New transfer"
+          (action)="openCreate()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Transfer</th>
+                <th>Item</th>
+                <th>Route</th>
+                <th>Date</th>
+                <th class="num">Quantity</th>
+                <th>Status</th>
+                <th class="table-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (transfer of filteredTransfers(); track transfer.transferId) {
+                <tr>
+                  <td><span class="cell-mono">{{ transfer.transferNumber }}</span></td>
+                  <td>
+                    <div class="cell-main">{{ transfer.itemName }}</div>
+                    <div class="cell-sub">{{ transfer.itemCode }}</div>
+                  </td>
+                  <td>
+                    <div class="warehouse-flow">
+                      <span class="route-warehouse">{{ transfer.fromWarehouseName }}</span>
+                      <span class="route-arrow"><app-icon name="arrowRight" [size]="14" /></span>
+                      <span class="route-warehouse">{{ transfer.toWarehouseName }}</span>
+                    </div>
+                  </td>
+                  <td>{{ transfer.transferDate | date: 'dd MMM yyyy' }}</td>
+                  <td class="num">
+                    <span class="qty">{{ transfer.quantity | number: '1.0-2' }}</span>
+                    <span class="qty-unit">{{ transfer.unit }}</span>
+                  </td>
+                  <td><app-status-badge [label]="transfer.status" /></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="icon-btn" title="View transfer" (click)="openDetail(transfer)">
+                        <app-icon name="eye" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn" title="Edit transfer" (click)="openEdit(transfer)">
+                        <app-icon name="edit" [size]="16" />
+                      </button>
+                      @if (transfer.status === 'PENDING') {
+                        <button type="button" class="icon-btn success" title="Mark completed" (click)="markCompleted(transfer)">
+                          <app-icon name="check" [size]="17" />
+                        </button>
+                        <button type="button" class="icon-btn warning" title="Cancel transfer" (click)="cancelTransfer(transfer)">
+                          <app-icon name="close" [size]="17" />
+                        </button>
+                      }
+                      @if (transfer.status === 'COMPLETED') {
+                        <button type="button" class="icon-btn warning" title="Cancel transfer" (click)="cancelTransfer(transfer)">
+                          <app-icon name="close" [size]="17" />
+                        </button>
+                      }
+                      @if (transfer.status === 'CANCELLED') {
+                        <button type="button" class="icon-btn" title="Reopen as pending" (click)="reopen(transfer)">
+                          <app-icon name="refresh" [size]="17" />
+                        </button>
+                      }
+                      <button type="button" class="icon-btn danger" title="Delete transfer" (click)="remove(transfer)">
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<app-modal
+  [open]="formOpen()"
+  [title]="editing() ? 'Edit transfer' : 'New stock transfer'"
+  subtitle="Source and destination must be different warehouses."
+  (closed)="closeForm()"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+    <label class="field">
+      <span>Transfer number *</span>
+      <input class="input" formControlName="transferNumber" placeholder="TRF-20261127-1001" [class.invalid]="!!err('transferNumber')" />
+      @if (err('transferNumber'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Transfer date *</span>
+      <input class="input" type="date" [max]="today" formControlName="transferDate" [class.invalid]="!!err('transferDate')" />
+      @if (err('transferDate'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field field-full">
+      <span>Item *</span>
+      <select class="select" formControlName="itemId" [class.invalid]="!!err('itemId')">
+        <option [ngValue]="0">Select item</option>
+        @for (item of items(); track item.itemId) {
+          <option [ngValue]="item.itemId">{{ item.itemName }} ({{ item.itemCode }}){{ item.active ? '' : ' · inactive' }}</option>
+        }
+      </select>
+      @if (err('itemId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>From warehouse *</span>
+      <select class="select" formControlName="fromWarehouseId" [class.invalid]="!!err('fromWarehouseId')">
+        <option [ngValue]="0">Select source</option>
+        @for (warehouse of warehouses(); track warehouse.warehouseId) {
+          <option [ngValue]="warehouse.warehouseId">{{ warehouse.warehouseName }} ({{ warehouse.warehouseCode }})</option>
+        }
+      </select>
+      @if (err('fromWarehouseId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>To warehouse *</span>
+      <select class="select" formControlName="toWarehouseId" [class.invalid]="!!err('toWarehouseId')">
+        <option [ngValue]="0">Select destination</option>
+        @for (warehouse of warehouses(); track warehouse.warehouseId) {
+          <option [ngValue]="warehouse.warehouseId">{{ warehouse.warehouseName }} ({{ warehouse.warehouseCode }})</option>
+        }
+      </select>
+      @if (err('toWarehouseId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Quantity *</span>
+      <input class="input" type="number" min="0.01" step="0.01" formControlName="quantity" [class.invalid]="!!err('quantity') || isInsufficient()" />
+      @if (err('quantity'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Status *</span>
+      <select class="select" formControlName="status">
+        <option value="PENDING">Pending</option>
+        <option value="COMPLETED">Completed</option>
+        <option value="CANCELLED">Cancelled</option>
+      </select>
+      <small class="hint">Stock moves only when status is Completed.</small>
+    </label>
+
+    @if (available() !== null) {
+      <div class="field field-full">
+        <div class="availability" [class.insufficient]="isInsufficient()">
+          <span class="availability-icon"><app-icon name="layers" [size]="18" /></span>
+          <div class="availability-copy">
+            <span>Available at {{ warehouseLabel(form.controls.fromWarehouseId.value) }}</span>
+            <strong>{{ available() | number: '1.0-2' }} {{ unitFor(form.controls.itemId.value) }}</strong>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (isInsufficient()) {
+      <div class="field field-full">
+        <div class="alert alert-danger">
+          <app-icon name="alert" [size]="16" />
+          <span>Source warehouse does not have enough stock. Reduce the quantity, choose another source, or receive stock first.</span>
+        </div>
+      </div>
+    }
+
+    <div class="field field-full">
+      <div class="alert alert-info">
+        <app-icon name="info" [size]="16" />
+        @if (form.controls.itemId.value && form.controls.fromWarehouseId.value && form.controls.toWarehouseId.value) {
+          <span>
+            <strong>{{ form.controls.quantity.value | number: '1.0-2' }} {{ unitFor(form.controls.itemId.value) }}</strong>
+            of <strong>{{ itemLabel(form.controls.itemId.value) }}</strong> will move from
+            <strong>{{ warehouseLabel(form.controls.fromWarehouseId.value) }}</strong> to
+            <strong>{{ warehouseLabel(form.controls.toWarehouseId.value) }}</strong>
+            when the transfer is completed.
+          </span>
+        } @else {
+          <span>Select an item and both warehouses to preview the stock movement. Stock changes only when the transfer is completed.</span>
+        }
+      </div>
+    </div>
+  </form>
+
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="closeForm()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        Saving...
+      } @else {
+        {{ editing() ? 'Save changes' : 'Create transfer' }}
+      }
+    </button>
+  </div>
+</app-modal>
+
+<app-modal
+  [open]="detailOpen()"
+  title="Transfer details"
+  [subtitle]="selected()?.transferNumber ?? ''"
+  (closed)="detailOpen.set(false)"
+>
+  @if (selected(); as transfer) {
+    <div class="transfer-route">
+      <div class="route-node">
+        <span class="route-label">From</span>
+        <strong>{{ transfer.fromWarehouseName }}</strong>
+        <span class="code-pill">{{ transfer.fromWarehouseCode }}</span>
+      </div>
+      <span class="route-line"><app-icon name="arrowRight" [size]="18" /></span>
+      <div class="route-node">
+        <span class="route-label">To</span>
+        <strong>{{ transfer.toWarehouseName }}</strong>
+        <span class="code-pill">{{ transfer.toWarehouseCode }}</span>
+      </div>
+    </div>
+
+    <dl class="detail-grid" style="margin-top: 20px">
+      <div class="detail-item">
+        <dt>Transfer number</dt>
+        <dd><span class="code-pill">{{ transfer.transferNumber }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Transfer date</dt>
+        <dd>{{ transfer.transferDate | date: 'dd MMM yyyy' }}</dd>
+      </div>
+      <div class="detail-item span-2">
+        <dt>Item</dt>
+        <dd>{{ transfer.itemName }} <span class="muted">({{ transfer.itemCode }})</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Quantity</dt>
+        <dd>{{ transfer.quantity | number: '1.0-2' }} {{ transfer.unit }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Status</dt>
+        <dd><app-status-badge [label]="transfer.status" /></dd>
+      </div>
+    </dl>
+  }
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="detailOpen.set(false)">Close</button>
+    @if (selected(); as transfer) {
+      <button type="button" class="btn btn-primary" (click)="detailOpen.set(false); openEdit(transfer)">
+        <app-icon name="edit" [size]="16" />
+        Edit transfer
+      </button>
+    }
+  </div>
+</app-modal>

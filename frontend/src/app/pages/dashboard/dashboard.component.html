@@ -1,0 +1,275 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Live overview</span>
+      <h2>Inventory at a glance</h2>
+      <p>Track stock-on-hand, low-stock risk and every receipt, issue and transfer across your warehouses.</p>
+    </div>
+    <div class="page-head-actions">
+      <a class="btn btn-secondary" routerLink="/receipts" [queryParams]="{ new: 1 }">
+        <app-icon name="receipt" [size]="17" />
+        Receive stock
+      </a>
+      <a class="btn btn-secondary" routerLink="/issues" [queryParams]="{ new: 1 }">
+        <app-icon name="issue" [size]="17" />
+        Issue stock
+      </a>
+      <a class="btn btn-primary" routerLink="/transfers" [queryParams]="{ new: 1 }">
+        <app-icon name="plus" [size]="17" />
+        New transfer
+      </a>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="card">
+      <app-spinner label="Loading inventory overview..." padding="80px" />
+    </div>
+  } @else {
+    @if (summary(); as s) {
+    <div class="stat-grid">
+      <app-stat-card label="Active items" [value]="s.totalItems" icon="box" tone="primary" hint="Catalog" sub="Products and materials in use" />
+      <app-stat-card label="Warehouses" [value]="s.totalWarehouses" icon="warehouse" tone="info" hint="Locations" sub="Physical storage points" />
+      <app-stat-card
+        label="Low stock items"
+        [value]="s.lowStockCount"
+        icon="alert"
+        [tone]="s.lowStockCount > 0 ? 'warning' : 'success'"
+        hint="Reorder"
+        sub="At or below reorder level"
+      />
+      <app-stat-card
+        label="Pending transfers"
+        [value]="s.pendingTransfers"
+        icon="transfer"
+        tone="success"
+        [hint]="s.completedTransfers + ' completed'"
+        sub="Awaiting completion"
+      />
+    </div>
+
+    <div class="flow-strip card">
+      <div class="flow-item">
+        <span class="flow-icon success"><app-icon name="receipt" [size]="19" /></span>
+        <div class="flow-copy">
+          <span>Total received</span>
+          <strong>{{ s.totalReceiptQuantity | number: '1.0-2' }}</strong>
+        </div>
+      </div>
+      <div class="flow-item">
+        <span class="flow-icon danger"><app-icon name="issue" [size]="19" /></span>
+        <div class="flow-copy">
+          <span>Total issued</span>
+          <strong>{{ s.totalIssueQuantity | number: '1.0-2' }}</strong>
+        </div>
+      </div>
+      <div class="flow-item">
+        <span class="flow-icon info"><app-icon name="transfer" [size]="19" /></span>
+        <div class="flow-copy">
+          <span>Completed transfers</span>
+          <strong>{{ s.completedTransfers }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+      <div class="stack">
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-copy">
+              <h3>Recent movements</h3>
+              <p>Latest receipts, issues and transfers</p>
+            </div>
+            <span class="chip"><app-icon name="clock" [size]="13" />Live ledger</span>
+          </div>
+          <div class="card-body flush">
+            @if (s.recentMovements.length === 0) {
+              <app-empty-state
+                icon="list"
+                title="No movements yet"
+                message="Record your first receipt to start building the stock ledger."
+              />
+            } @else {
+              <div class="table-wrap">
+                <table class="data-table movement-table">
+                  <thead>
+                    <tr>
+                      <th>Movement</th>
+                      <th>Item</th>
+                      <th class="num">Quantity</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (movement of s.recentMovements; track movement.type + movement.id) {
+                      <tr>
+                        <td>
+                          <div class="movement-ref">
+                            <span class="movement-icon" [attr.data-type]="movement.type">
+                              <app-icon [name]="movementIcon(movement.type)" [size]="16" />
+                            </span>
+                            <div>
+                              <div class="cell-main">{{ movement.referenceNumber }}</div>
+                              <div class="cell-sub">{{ movement.type | titlecase }}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="cell-main">{{ movement.itemName }}</div>
+                          <div class="cell-sub movement-meta">
+                            <span>{{ movement.itemCode }}</span>
+                            <span class="meta-sep">·</span>
+                            <span>{{ movement.warehouseCode }}</span>
+                            @if (movement.destinationWarehouseCode) {
+                              <app-icon name="arrowRight" [size]="11" />
+                              <span>{{ movement.destinationWarehouseCode }}</span>
+                            }
+                          </div>
+                        </td>
+                        <td class="num">
+                          <span class="qty">{{ movement.quantity | number: '1.0-2' }}</span>
+                          <span class="qty-unit">{{ movement.unit }}</span>
+                        </td>
+                        <td>{{ movement.date | date: 'dd MMM yyyy' }}</td>
+                        <td><app-status-badge [label]="movement.status" /></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-copy">
+              <h3>Warehouse distribution</h3>
+              <p>On-hand quantity by location</p>
+            </div>
+            <a routerLink="/balances" class="btn btn-ghost btn-sm">
+              Balances
+              <app-icon name="arrowRight" [size]="15" />
+            </a>
+          </div>
+          <div class="card-body">
+            @if (s.warehouseStock.length === 0) {
+              <app-empty-state icon="warehouse" title="No warehouses yet" message="Add a warehouse to start distributing stock." />
+            } @else {
+              <div class="warehouse-list">
+                @for (warehouse of s.warehouseStock; track warehouse.warehouseId) {
+                  <div class="warehouse-row">
+                    <div class="warehouse-meta">
+                      <div class="warehouse-name">
+                        <span class="warehouse-dot"></span>
+                        <strong>{{ warehouse.warehouseName }}</strong>
+                        <span class="code-pill">{{ warehouse.warehouseCode }}</span>
+                      </div>
+                      <span class="warehouse-count">{{ warehouse.itemCount }} item{{ warehouse.itemCount === 1 ? '' : 's' }}</span>
+                    </div>
+                    <div class="warehouse-bar">
+                      <div class="progress"><span [style.width.%]="barWidth(warehouse.totalQuantity)"></span></div>
+                      <strong>{{ warehouse.totalQuantity | number: '1.0-2' }}</strong>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="card health-card">
+          <div class="card-head">
+            <div class="card-head-copy">
+              <h3>Stock health</h3>
+              <p>Items versus reorder policy</p>
+            </div>
+          </div>
+          <div class="card-body health-body">
+            <div class="health-donut" [style.background]="healthDonutStyle()">
+              <div class="health-hole">
+                <strong>{{ healthyPercent() }}%</strong>
+                <span>healthy</span>
+              </div>
+            </div>
+            <div class="health-legend">
+              <div class="legend-row">
+                <span class="legend-dot success"></span>
+                <span>In stock</span>
+                <strong>{{ healthyCount() }}</strong>
+              </div>
+              <div class="legend-row">
+                <span class="legend-dot warning"></span>
+                <span>Low stock</span>
+                <strong>{{ s.lowStockCount }}</strong>
+              </div>
+              <div class="legend-row">
+                <span class="legend-dot neutral"></span>
+                <span>Warehouses</span>
+                <strong>{{ s.totalWarehouses }}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="card-head-copy">
+              <h3>Low stock alerts</h3>
+              <p>At or below reorder level</p>
+            </div>
+            <a routerLink="/balances" class="btn btn-ghost btn-sm">
+              View all
+              <app-icon name="arrowRight" [size]="15" />
+            </a>
+          </div>
+          <div class="card-body flush">
+            @if (s.lowStockItems.length === 0) {
+              <app-empty-state icon="check" title="All stock healthy" message="No items are currently at or below their reorder level." />
+            } @else {
+              <div class="low-list">
+                @for (item of topLowStock(); track item.itemId) {
+                  <div class="low-item">
+                    <div class="low-head">
+                      <div>
+                        <div class="cell-main">{{ item.itemName }}</div>
+                        <div class="cell-sub">
+                          {{ item.itemCode }} · reorder {{ item.reorderLevel | number: '1.0-2' }} {{ item.unit }}
+                        </div>
+                      </div>
+                      <span class="low-deficit">{{ item.deficit | number: '1.0-2' }} {{ item.unit }} short</span>
+                    </div>
+                    <div class="progress warning">
+                      <span [style.width.%]="lowPercent(item.availableQuantity, item.reorderLevel)"></span>
+                    </div>
+                    <div class="low-foot">
+                      <span>{{ item.availableQuantity | number: '1.0-2' }} {{ item.unit }} available</span>
+                      <span>{{ item.reorderLevel | number: '1.0-2' }} target</span>
+                    </div>
+                  </div>
+                }
+                @if (remainingLowStock() > 0) {
+                  <div class="low-more">+{{ remainingLowStock() }} more low-stock items</div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    </div>
+    } @else {
+      <div class="card">
+        <app-empty-state
+          icon="alert"
+          title="Could not load dashboard"
+          message="Check that the backend API is running and try again."
+          actionLabel="Retry"
+          (action)="load()"
+        />
+      </div>
+    }
+  }
+</div>

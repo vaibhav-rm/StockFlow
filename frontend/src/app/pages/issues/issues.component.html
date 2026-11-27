@@ -1,0 +1,269 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Stock movements</span>
+      <h2>Stock issues</h2>
+      <p>Issue stock against a department or reference. The system prevents issues that exceed available stock.</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" (click)="openCreate()">
+        <app-icon name="plus" [size]="17" />
+        New issue
+      </button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search issue, item, warehouse or issued to..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <div class="toolbar-right">
+        <span class="chip"><app-icon name="issue" [size]="13" />{{ filteredIssues().length }} issue{{ filteredIssues().length === 1 ? '' : 's' }}</span>
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Loading issues..." />
+      } @else if (filteredIssues().length === 0) {
+        <app-empty-state
+          icon="issue"
+          title="No issues found"
+          message="Issue stock to departments or production lines to track outbound movement."
+          actionLabel="New issue"
+          (action)="openCreate()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Issue</th>
+                <th>Item</th>
+                <th>Warehouse</th>
+                <th>Date</th>
+                <th class="num">Quantity</th>
+                <th>Issued to</th>
+                <th class="table-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (issue of filteredIssues(); track issue.issueId) {
+                <tr>
+                  <td><span class="cell-mono">{{ issue.issueNumber }}</span></td>
+                  <td>
+                    <div class="cell-main">{{ issue.itemName }}</div>
+                    <div class="cell-sub">{{ issue.itemCode }}</div>
+                  </td>
+                  <td>{{ issue.warehouseName }}</td>
+                  <td>{{ issue.issueDate | date: 'dd MMM yyyy' }}</td>
+                  <td class="num">
+                    <span class="qty text-danger">-{{ issue.quantity | number: '1.0-2' }}</span>
+                    <span class="qty-unit">{{ issue.unit }}</span>
+                  </td>
+                  <td>
+                    <div class="cell-main">{{ issue.issuedTo }}</div>
+                    <div class="cell-sub">{{ issue.purpose }}</div>
+                  </td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="icon-btn" title="View issue" (click)="openDetail(issue)">
+                        <app-icon name="eye" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn" title="Edit issue" (click)="openEdit(issue)">
+                        <app-icon name="edit" [size]="16" />
+                      </button>
+                      <button type="button" class="icon-btn danger" title="Delete issue" (click)="remove(issue)">
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<app-modal
+  [open]="formOpen()"
+  [title]="editing() ? 'Edit issue' : 'New stock issue'"
+  subtitle="An issue deducts quantity from one item in one warehouse."
+  (closed)="closeForm()"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+    <label class="field">
+      <span>Issue number *</span>
+      <input class="input" formControlName="issueNumber" placeholder="ISS-20261127-1001" [class.invalid]="!!err('issueNumber')" />
+      @if (err('issueNumber'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Issue date *</span>
+      <input class="input" type="date" [max]="today" formControlName="issueDate" [class.invalid]="!!err('issueDate')" />
+      @if (err('issueDate'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Item *</span>
+      <select class="select" formControlName="itemId" [class.invalid]="!!err('itemId')">
+        <option [ngValue]="0">Select item</option>
+        @for (item of items(); track item.itemId) {
+          <option [ngValue]="item.itemId">{{ item.itemName }} ({{ item.itemCode }}){{ item.active ? '' : ' · inactive' }}</option>
+        }
+      </select>
+      @if (err('itemId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Warehouse *</span>
+      <select class="select" formControlName="warehouseId" [class.invalid]="!!err('warehouseId')">
+        <option [ngValue]="0">Select warehouse</option>
+        @for (warehouse of warehouses(); track warehouse.warehouseId) {
+          <option [ngValue]="warehouse.warehouseId">
+            {{ warehouse.warehouseName }} ({{ warehouse.warehouseCode }}){{ warehouse.active ? '' : ' · inactive' }}
+          </option>
+        }
+      </select>
+      @if (err('warehouseId'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Quantity *</span>
+      <input class="input" type="number" min="0.01" step="0.01" formControlName="quantity" [class.invalid]="!!err('quantity') || isInsufficient()" />
+      @if (err('quantity'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Issued to *</span>
+      <input class="input" formControlName="issuedTo" placeholder="Assembly Line A" [class.invalid]="!!err('issuedTo')" />
+      @if (err('issuedTo'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field field-full">
+      <span>Purpose *</span>
+      <textarea class="textarea" formControlName="purpose" placeholder="Production consumption, maintenance, dispatch..." [class.invalid]="!!err('purpose')"></textarea>
+      @if (err('purpose'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    @if (available() !== null) {
+      <div class="field field-full">
+        <div class="availability" [class.insufficient]="isInsufficient()">
+          <span class="availability-icon"><app-icon name="layers" [size]="18" /></span>
+          <div class="availability-copy">
+            <span>Available at {{ warehouseLabel(form.controls.warehouseId.value) }}</span>
+            <strong>{{ available() | number: '1.0-2' }} {{ unitFor(form.controls.itemId.value) }}</strong>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (isInsufficient()) {
+      <div class="field field-full">
+        <div class="alert alert-danger">
+          <app-icon name="alert" [size]="16" />
+          <span>Requested quantity exceeds available stock. Reduce the quantity or receive more stock first.</span>
+        </div>
+      </div>
+    } @else {
+      <div class="field field-full">
+        <div class="alert alert-info">
+          <app-icon name="info" [size]="16" />
+          <span>
+            This will deduct <strong>{{ form.controls.quantity.value | number: '1.0-2' }} {{ unitFor(form.controls.itemId.value) }}</strong>
+            of <strong>{{ itemLabel(form.controls.itemId.value) }}</strong> from
+            <strong>{{ warehouseLabel(form.controls.warehouseId.value) }}</strong>.
+          </span>
+        </div>
+      </div>
+    }
+  </form>
+
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="closeForm()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        Saving...
+      } @else {
+        {{ editing() ? 'Save changes' : 'Issue stock' }}
+      }
+    </button>
+  </div>
+</app-modal>
+
+<app-modal
+  [open]="detailOpen()"
+  title="Issue details"
+  [subtitle]="selected()?.issueNumber ?? ''"
+  (closed)="detailOpen.set(false)"
+>
+  @if (selected(); as issue) {
+    <dl class="detail-grid">
+      <div class="detail-item">
+        <dt>Issue number</dt>
+        <dd><span class="code-pill">{{ issue.issueNumber }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Issue date</dt>
+        <dd>{{ issue.issueDate | date: 'dd MMM yyyy' }}</dd>
+      </div>
+      <div class="detail-item span-2">
+        <dt>Item</dt>
+        <dd>{{ issue.itemName }} <span class="muted">({{ issue.itemCode }})</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Warehouse</dt>
+        <dd>{{ issue.warehouseName }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Quantity issued</dt>
+        <dd class="text-danger">-{{ issue.quantity | number: '1.0-2' }} {{ issue.unit }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Issued to</dt>
+        <dd>{{ issue.issuedTo }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Purpose</dt>
+        <dd>{{ issue.purpose }}</dd>
+      </div>
+    </dl>
+  }
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="detailOpen.set(false)">Close</button>
+    @if (selected(); as issue) {
+      <button type="button" class="btn btn-primary" (click)="detailOpen.set(false); openEdit(issue)">
+        <app-icon name="edit" [size]="16" />
+        Edit issue
+      </button>
+    }
+  </div>
+</app-modal>

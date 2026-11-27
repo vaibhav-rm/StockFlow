@@ -1,0 +1,61 @@
+:host {
+  display: block;
+}
+
+.warehouse-select {
+  width: auto;
+  min-width: 190px;
+  flex: 0 0 auto;
+}
+
+.low-toggle {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  height: 42px;
+  border-radius: 10px;
+  padding: 0 14px;
+}
+
+.low-toggle.active {
+  background: var(--warning-soft);
+  border-color: #fde68a;
+  color: var(--warning);
+  box-shadow: none;
+}
+
+.low-toggle.active .tab-count {
+  background: #fef3c7;
+  color: var(--warning);
+}
+
+.level-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+}
+
+.level-cell .progress {
+  flex: 1;
+  height: 7px;
+}
+
+.level-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .warehouse-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .low-toggle {
+    width: 100%;
+    justify-content: center;
+  }
+}

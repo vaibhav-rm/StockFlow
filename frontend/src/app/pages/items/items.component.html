@@ -1,0 +1,249 @@
+<div class="page">
+  <div class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Master data</span>
+      <h2>Item catalog</h2>
+      <p>Maintain the products and materials that flow through your warehouses, including units and reorder policy.</p>
+    </div>
+    <div class="page-head-actions">
+      <button type="button" class="btn btn-primary" (click)="openCreate()">
+        <app-icon name="plus" [size]="17" />
+        Add item
+      </button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="toolbar">
+      <div class="search">
+        <app-icon name="search" [size]="17" />
+        <input
+          class="input"
+          type="search"
+          placeholder="Search by code, name or category..."
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab" [class.active]="statusFilter() === 'all'" (click)="statusFilter.set('all')">
+          All <span class="tab-count">{{ items().length }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'active'" (click)="statusFilter.set('active')">
+          Active <span class="tab-count">{{ activeCount() }}</span>
+        </button>
+        <button type="button" class="tab" [class.active]="statusFilter() === 'inactive'" (click)="statusFilter.set('inactive')">
+          Inactive <span class="tab-count">{{ inactiveCount() }}</span>
+        </button>
+      </div>
+      <div class="toolbar-right">
+        <span class="chip">{{ filteredItems().length }} shown</span>
+        <button type="button" class="icon-btn" title="Refresh" (click)="load()">
+          <app-icon name="refresh" [size]="17" />
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body flush">
+      @if (loading()) {
+        <app-spinner label="Loading items..." />
+      } @else if (filteredItems().length === 0) {
+        <app-empty-state
+          icon="box"
+          title="No items found"
+          message="Adjust your search or add a new item to the catalog."
+          actionLabel="Add item"
+          (action)="openCreate()"
+        />
+      } @else {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Category</th>
+                <th>Unit</th>
+                <th class="num">Reorder level</th>
+                <th>Status</th>
+                <th class="table-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of filteredItems(); track item.itemId) {
+                <tr>
+                  <td>
+                    <div class="cell-main">{{ item.itemName }}</div>
+                    <div class="cell-sub"><span class="code-pill">{{ item.itemCode }}</span></div>
+                  </td>
+                  <td>{{ item.category }}</td>
+                  <td>{{ item.unit }}</td>
+                  <td class="num"><span class="qty">{{ item.reorderLevel | number: '1.0-2' }}</span></td>
+                  <td><app-status-badge [label]="item.active ? 'ACTIVE' : 'INACTIVE'" /></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="icon-btn" title="View details" (click)="openDetail(item)">
+                        <app-icon name="eye" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn" title="Edit item" (click)="openEdit(item)">
+                        <app-icon name="edit" [size]="16" />
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [class.success]="!item.active"
+                        [class.warning]="item.active"
+                        [title]="item.active ? 'Deactivate item' : 'Activate item'"
+                        (click)="toggleActive(item)"
+                      >
+                        <app-icon [name]="item.active ? 'close' : 'check'" [size]="17" />
+                      </button>
+                      <button type="button" class="icon-btn danger" title="Delete item" (click)="remove(item)">
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </section>
+</div>
+
+<app-modal
+  [open]="formOpen()"
+  [title]="editing() ? 'Edit item' : 'New item'"
+  subtitle="Items are shared across all warehouses and stock movements."
+  (closed)="closeForm()"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="form-grid">
+    <label class="field">
+      <span>Item code *</span>
+      <input class="input" formControlName="itemCode" placeholder="ITM-001" [class.invalid]="!!err('itemCode')" />
+      @if (err('itemCode'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Category *</span>
+      <input class="input" formControlName="category" placeholder="Hardware" [class.invalid]="!!err('category')" />
+      @if (err('category'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field field-full">
+      <span>Item name *</span>
+      <input class="input" formControlName="itemName" placeholder="Steel bolt M8" [class.invalid]="!!err('itemName')" />
+      @if (err('itemName'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Unit of measure *</span>
+      <select class="select" formControlName="unit" [class.invalid]="!!err('unit')">
+        <option value="">Select unit</option>
+        <option value="pcs">pcs</option>
+        <option value="kg">kg</option>
+        <option value="g">g</option>
+        <option value="m">m</option>
+        <option value="l">l</option>
+        <option value="box">box</option>
+        <option value="pallet">pallet</option>
+        <option value="roll">roll</option>
+      </select>
+      @if (err('unit'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+    </label>
+
+    <label class="field">
+      <span>Reorder level *</span>
+      <input
+        class="input"
+        type="number"
+        min="0"
+        step="0.01"
+        formControlName="reorderLevel"
+        [class.invalid]="!!err('reorderLevel')"
+      />
+      @if (err('reorderLevel'); as message) {
+        <small class="error">{{ message }}</small>
+      }
+      <small class="hint">Low-stock alerts trigger when available stock is at or below this value.</small>
+    </label>
+
+    <div class="field field-full">
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>Active item</strong>
+          <span>Inactive items are hidden from new stock movements.</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" formControlName="active" />
+          <span></span>
+        </label>
+      </div>
+    </div>
+  </form>
+
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="closeForm()">Cancel</button>
+    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()">
+      @if (saving()) {
+        Saving...
+      } @else {
+        {{ editing() ? 'Save changes' : 'Create item' }}
+      }
+    </button>
+  </div>
+</app-modal>
+
+<app-modal
+  [open]="detailOpen()"
+  title="Item details"
+  [subtitle]="selected()?.itemCode ?? ''"
+  (closed)="detailOpen.set(false)"
+>
+  @if (selected(); as item) {
+    <dl class="detail-grid">
+      <div class="detail-item span-2">
+        <dt>Item name</dt>
+        <dd>{{ item.itemName }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Item code</dt>
+        <dd><span class="code-pill">{{ item.itemCode }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Category</dt>
+        <dd>{{ item.category }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Unit of measure</dt>
+        <dd>{{ item.unit }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Reorder level</dt>
+        <dd>{{ item.reorderLevel | number: '1.0-2' }} {{ item.unit }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Status</dt>
+        <dd><app-status-badge [label]="item.active ? 'ACTIVE' : 'INACTIVE'" /></dd>
+      </div>
+    </dl>
+  }
+  <div class="modal-footer-slot">
+    <button type="button" class="btn btn-secondary" (click)="detailOpen.set(false)">Close</button>
+    @if (selected(); as item) {
+      <button type="button" class="btn btn-primary" (click)="detailOpen.set(false); openEdit(item)">
+        <app-icon name="edit" [size]="16" />
+        Edit item
+      </button>
+    }
+  </div>
+</app-modal>
